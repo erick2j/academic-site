@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Artwork | Erick Jimenez Berumen</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.6/css/bootstrap.min.css">
+        <link rel="stylesheet" href="css/main.css">
+        <style>
+            .art-intro { margin: 20px 0 30px; color: #555; }
+            .gallery {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+                gap: 24px;
+            }
+            .art-card { margin: 0; cursor: zoom-in; }
+            .art-card .frame {
+                aspect-ratio: 1 / 1;
+                background: #f7f7f7;
+                border: 1px solid #eee;
+                border-radius: 4px;
+                padding: 12px;
+                transition: transform .2s ease, box-shadow .2s ease;
+            }
+            /* contain (not cover) so SVGs/rasters are never cropped;
+               explicit width+height lets SVGs without width/height attrs scale */
+            .art-card img {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                transition: transform .2s ease, box-shadow .2s ease;
+            }
+            .art-card .frame > svg { display: block; width: 100%; height: 100%; }
+
+            /* Wireframe on hover: hairline strokes, no fills (inlined SVGs only) */
+            .art-card .frame:hover svg * {
+                fill: none !important;
+                stroke: #222 !important;
+                stroke-width: 0.5px !important;
+                stroke-opacity: 1 !important;
+                opacity: 1 !important;
+                filter: none !important;
+                mask: none !important;
+                vector-effect: non-scaling-stroke; /* constant hairline at any scale */
+            }
+            .art-card .frame:hover svg image { display: none; } /* hide embedded bitmaps */
+            .art-card:hover .frame { transform: translateY(-3px); box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+            .art-card figcaption { margin-top: 8px; font-size: .95em; }
+            .art-card .title { font-weight: 600; }
+            .art-card .desc { display: block; color: #777; font-size: .9em; margin-top: 2px; }
+
+            /* Lightbox */
+            .lightbox {
+                position: fixed; inset: 0; background: rgba(0,0,0,.88);
+                display: none; align-items: center; justify-content: center;
+                flex-direction: column; z-index: 2000; padding: 20px; cursor: zoom-out;
+            }
+            .lightbox.open { display: flex; }
+            .lightbox img { width: 90vw; height: 78vh; object-fit: contain; }
+            .lightbox .lb-title { font-weight: 600; font-size: 1.1em; margin: 12px 0 0; }
+            .lightbox .lb-desc { color: #bbb; margin: 4px 0 0; max-width: 700px; }
+            .lightbox p { color: #eee; margin-top: 12px; text-align: center; }
+        </style>
+    </head>
+    <body>
+        <nav class="navbar navbar-inverse navbar-static-top">
+            <div class="container">
+                <ul class="nav navbar-nav">
+                    <li><a href="index.html">&larr; Home</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <div class="container">
+            <h2>Artwork</h2>
+            <p class="art-intro">I have stared at vector graphics for so long I figured I'd make some of my own.</p>
+
+            <!-- One <figure> per piece. Put files in img/art/ (.svg, .png, .jpg all work) -->
+            <div class="gallery">
+                <figure class="art-card">
+                    <div class="frame"><img src="img/art/sphere_study.svg" alt="Title of piece" loading="lazy"></div>
+                    <figcaption>
+                        <span class="title">Sphere Study</span>
+                        <span class="desc">Here I use linear and radial gradients to render a photorealistic sphere with vector graphics.</span>
+                    </figcaption>
+                </figure>
+                <figure class="art-card">
+                    <div class="frame"><img src="img/art/sealion.svg" alt="Title of piece" loading="lazy"></div>
+                    <figcaption>
+                        <span class="title">Point Lobos/Santa Cruz</span>
+                        <span class="desc">Sea lions are blissfully unaware that mesh gradients are not supported by web browsers.</span>
+                    </figcaption>
+                </figure>
+                <figure class="art-card">
+                    <div class="frame"><img src="img/art/cesare.svg" alt="Title of piece" loading="lazy"></div>
+                    <figcaption>
+                        <span class="title">Cesare</span>
+                        <span class="desc">The piercing eyes of Cesare, the somnambulist from <i>The Cabinet of Dr. Caligari</i>.</span>
+                    </figcaption>
+                </figure>
+
+            </div>
+        </div>
+
+        <div class="lightbox" id="lightbox">
+            <img alt="">
+            <p class="lb-title"></p>
+            <p class="lb-desc"></p>
+        </div>
+
+        <script>
+            // Inline each SVG so CSS (the hover wireframe) can reach its shapes.
+            // IDs are prefixed per file so gradients/clip-paths from different
+            // Inkscape files don't collide (they often share ids like "svg1").
+            document.querySelectorAll('.art-card .frame img[src$=".svg"]').forEach(function (img, n) {
+                var frame = img.parentNode;
+                frame.dataset.src = img.getAttribute('src');
+                frame.dataset.alt = img.alt;
+                fetch(img.getAttribute('src'))
+                    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+                    .then(function (text) {
+                        var svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+                        if (svg.nodeName !== 'svg') throw new Error('not an svg');
+                        var pre = 'art' + n + '-';
+                        var ids = {};
+                        svg.querySelectorAll('[id]').forEach(function (el) {
+                            ids[el.id] = true;
+                            el.id = pre + el.id;
+                        });
+                        var fixRefs = function (v) {
+                            return v.replace(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g, function (m, id) {
+                                return ids[id] ? 'url(#' + pre + id + ')' : m;
+                            });
+                        };
+                        svg.querySelectorAll('*').forEach(function (el) {
+                            Array.prototype.slice.call(el.attributes).forEach(function (a) {
+                                if ((a.localName === 'href') && a.value.charAt(0) === '#' && ids[a.value.slice(1)]) {
+                                    el.setAttributeNS(a.namespaceURI, a.name, '#' + pre + a.value.slice(1));
+                                } else if (a.value.indexOf('url(') !== -1) {
+                                    a.value = fixRefs(a.value);
+                                }
+                            });
+                            if (el.nodeName === 'style') el.textContent = fixRefs(el.textContent);
+                        });
+                        svg.removeAttribute('width');
+                        svg.removeAttribute('height');
+                        svg.setAttribute('role', 'img');
+                        svg.setAttribute('aria-label', img.alt);
+                        frame.replaceChild(document.importNode(svg, true), img);
+                    })
+                    .catch(function (e) { console.warn('Could not inline', img.src, e); }); // falls back to <img>
+            });
+
+            var lb = document.getElementById('lightbox');
+            document.querySelectorAll('.art-card').forEach(function (card) {
+                card.addEventListener('click', function () {
+                    var frame = card.querySelector('.frame');
+                    var img = frame.querySelector('img');
+                    lb.querySelector('img').src = frame.dataset.src || img.src;
+                    lb.querySelector('img').alt = frame.dataset.alt || img.alt;
+                    lb.querySelector('.lb-title').textContent = card.querySelector('.title').textContent;
+                    var d = card.querySelector('.desc');
+                    lb.querySelector('.lb-desc').textContent = d ? d.textContent : '';
+                    lb.classList.add('open');
+                });
+            });
+            lb.addEventListener('click', function () { lb.classList.remove('open'); });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') lb.classList.remove('open');
+            });
+        </script>
+    </body>
+</html>
